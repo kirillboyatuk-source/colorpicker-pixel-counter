@@ -15,3 +15,6 @@
 1. Перейдите в раздел **[Releases](../../releases/latest)** справа.
 2. Скачайте файл **`colorpickerandcounter.exe`**.
 3. Запустите двойным кликом.
+<img width="644" height="639" alt="2026-12-25_150314" src="https://github.com/user-attachments/assets/5248de1e-ce35-4848-9748-193b8c10c994" />
+
+превью программы EXE веб версия выглядит **также** владельцы MacOs😏
