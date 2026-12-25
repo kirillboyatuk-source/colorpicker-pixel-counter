@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixel Counter & Eyedropper</title>
+  <style>
+    :root { --bg: #14161A; --card: #1E2128; --inp: #282C35; --yt: #FF0033; --yt-h: #D9002B; --txt: #F3F4F6; --mut: #9CA3AF; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--txt); display: flex; justify-content: center; align-items: center; padding: 20px 16px; min-height: 100vh; }
+    .app { width: 100%; max-width: 640px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .hdr h1 { font-size: 20px; font-weight: 800; letter-spacing: 0.5px; }
+    .btn { background: var(--card); color: var(--txt); border: 1px solid #2E333D; padding: 8px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .btn:hover { background: var(--inp); }
+    .info { font-size: 13px; color: var(--mut); margin-bottom: 12px; }
+    .info.ok { color: #34D399; }
+    .card { background: var(--card); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+    .hint { font-size: 13px; color: var(--mut); margin-bottom: 10px; }
+    .drop { display: flex; justify-content: center; align-items: center; background: #0F1115; border: 1px solid #2E333D; border-radius: 6px; min-height: 200px; overflow: hidden; }
+    canvas { max-width: 100%; max-height: 240px; cursor: crosshair; display: none; image-rendering: pixelated; }
+    .ph { color: #4B5563; font-size: 14px; text-align: center; padding: 10px; }
+    .row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+    .row label { font-size: 14px; font-weight: 700; }
+    .cinp { background: var(--inp); color: var(--txt); border: 1px solid #374151; border-radius: 6px; padding: 6px 10px; font-family: Consolas, monospace; font-size: 16px; font-weight: 700; width: 165px; text-align: center; outline: none; }
+    .cinp:focus { border-color: var(--yt); }
+    .prev { width: 34px; height: 32px; border-radius: 6px; background: var(--yt); border: 1px solid #4B5563; }
+    .rgb { font-size: 13px; color: var(--mut); }
+    .srow { display: flex; align-items: center; gap: 12px; }
+    .srow span { font-size: 13px; color: var(--mut); }
+    input[type="range"] { flex: 1; accent-color: var(--yt); cursor: pointer; }
+    .tval { font-family: Consolas, monospace; font-weight: 700; color: var(--txt) !important; width: 24px; text-align: right; }
+    .calc { width: 100%; background: var(--yt); color: #FFF; border: none; border-radius: 8px; padding: 12px; font-size: 15px; font-weight: 800; letter-spacing: 0.5px; cursor: pointer; }
+    .calc:hover { background: var(--yt-h); }
+    .res { margin-top: 16px; text-align: center; font-size: 17px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="hdr">
+      <h1>PIXEL COUNTER</h1>
+      <button class="btn" id="bOpen">Открыть картинку</button>
+      <input type="file" id="fInp" accept="image/*" hidden>
+    </div>
+    <div class="info" id="fInfo">Файл не выбран — загрузите PNG или JPG для анализа</div>
+    <div class="card">
+      <div class="hint">Пипетка: кликните в любую точку изображения</div>
+      <div class="drop" id="dZone">
+        <span class="ph" id="pHold">Нажмите «Открыть картинку» или перетащите фото</span>
+        <canvas id="cnv"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <label for="cInp">Код цвета:</label>
+        <input type="text" id="cInp" class="cinp" value="#FF0033">
+        <div class="prev" id="pBox"></div>
+        <span class="rgb" id="rInfo">RGB: (255, 0, 51)</span>
+      </div>
+      <div class="srow">
+        <span>Допуск оттенка:</span>
+        <input type="range" id="tol" min="0" max="60" value="0">
+        <span class="tval" id="tVal">0</span>
+      </div>
+    </div>
+    <button class="calc" id="bCalc">ПОСЧИТАТЬ ПИКСЕЛИ</button>
+    <div class="res" id="rBox">Готово к сканированию</div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const cnv = $("cnv"), ctx = cnv.getContext("2d", { willReadFrequently: true });
+    let loaded = false;
+
+    $("bOpen").onclick = () => $("fInp").click();
+    $("fInp").onchange = e => e.target.files[0] && loadImg(e.target.files[0]);
+    $("dZone").ondragover = e => { e.preventDefault(); $("dZone").style.borderColor = "#FF0033"; };
+    $("dZone").ondragleave = () => $("dZone").style.borderColor = "#2E333D";
+    $("dZone").ondrop = e => { e.preventDefault(); $("dZone").style.borderColor = "#2E333D"; if (e.dataTransfer.files[0]) loadImg(e.dataTransfer.files[0]); };
+
+    function loadImg(file) {
+      const r = new FileReader();
+      r.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          cnv.width = img.width; cnv.height = img.height;
+          ctx.drawImage(img, 0, 0);
+          cnv.style.display = "block"; $("pHold").style.display = "none";
+          loaded = true;
+          $("fInfo").textContent = `Файл: ${file.name}  •  Размер: ${img.width} × ${img.height} px`;
+          $("fInfo").classList.add("ok");
+          $("rBox").textContent = "Кликните по картинке пипеткой или нажмите «Посчитать пиксели»";
+        };
+        img.src = ev.target.result;
+      };
+      r.readAsDataURL(file);
+    }
+
+    function parseCol(txt) {
+      txt = txt.trim();
+      if (txt.startsWith("#")) {
+        const h = txt.slice(1);
+        if (!/^[0-9a-fA-F]{6}$/.test(h)) throw new Error("HEX должен содержать 6 символов (например, #FF0033)");
+        return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+      }
+      const n = txt.replace(/;/g, ",").replace(/\s+/g, ",").split(",").filter(Boolean).map(Number);
+      if (n.length !== 3 || n.some(v => isNaN(v) || v < 0 || v > 255)) throw new Error("RGB должен состоять из 3 чисел от 0 до 255 (например: 255, 0, 51)");
+      return n.map(Math.round);
+    }
+
+    const toHex = (r, g, b) => "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+
+    cnv.onclick = e => {
+      if (!loaded) return;
+      const rc = cnv.getBoundingClientRect();
+      const x = Math.min(cnv.width - 1, Math.max(0, Math.floor((e.clientX - rc.left) * (cnv.width / rc.width))));
+      const y = Math.min(cnv.height - 1, Math.max(0, Math.floor((e.clientY - rc.top) * (cnv.height / rc.height))));
+      const p = ctx.getImageData(x, y, 1, 1).data;
+      const hex = toHex(p[0], p[1], p[2]);
+      $("cInp").value = hex; $("pBox").style.backgroundColor = hex;
+      $("rInfo").textContent = `RGB: (${p[0]}, ${p[1]}, ${p[2]})`;
+      calc();
+    };
+
+    $("tol").oninput = () => { $("tVal").textContent = $("tol").value; if (loaded) calc(); };
+    $("bCalc").onclick = calc;
+
+    function calc() {
+      if (!loaded) return alert("Сначала выберите картинку!");
+      let t;
+      try {
+        t = parseCol($("cInp").value);
+        const hex = toHex(t[0], t[1], t[2]);
+        $("pBox").style.backgroundColor = hex;
+        $("rInfo").textContent = `RGB: (${t[0]}, ${t[1]}, ${t[2]})`;
+      } catch (e) { return alert(e.message); }
+
+      const tol = +$("tol").value, d = ctx.getImageData(0, 0, cnv.width, cnv.height).data;
+      const tot = cnv.width * cnv.height;
+      let m = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (Math.abs(d[i] - t[0]) <= tol && Math.abs(d[i + 1] - t[1]) <= tol && Math.abs(d[i + 2] - t[2]) <= tol) m++;
+      }
+      $("rBox").textContent = `Найдено: ${m.toLocaleString("ru-RU")} пикс.  (${((m / tot) * 100).toFixed(2)}% от ${tot.toLocaleString("ru-RU")})`;
+    }
+  </script>
+</body>
+</html>
